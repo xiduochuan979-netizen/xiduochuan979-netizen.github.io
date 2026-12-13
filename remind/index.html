@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f0f6f2">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>到点提醒</title>
+<link rel="apple-touch-icon" href="180.png">
+<link rel="icon" href="192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+*{box-sizing:border-box}body{margin:0;color:#143e39;background:#f0f6f2;font:16px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}main{max-width:510px;margin:auto;padding:calc(22px + env(safe-area-inset-top)) 17px calc(30px + env(safe-area-inset-bottom))}header,.row,summary,nav{display:flex;align-items:center;justify-content:space-between;gap:8px}header{padding:0 4px 18px}header img{width:42px;border-radius:14px}h1{font-size:23px;flex:1;margin:0}a,button{color:#09675c;font:inherit;font-weight:600;text-decoration:none;cursor:pointer}button,input,textarea{border:0;font:inherit;color:inherit;border-radius:13px;background:#f3f6f5;min-width:0}button{min-height:43px;padding:7px 12px;font-size:14px}textarea,input{padding:12px;width:100%;display:block}textarea{resize:vertical;min-height:88px}form,details{border:1px solid #dce9e1;background:white;border-radius:24px;padding:20px;box-shadow:0 5px 20px #073a2706}label,legend{font-weight:650;font-size:16px;display:block;margin-bottom:9px}label:not(:first-child),fieldset{margin-top:20px}fieldset{padding:0;border:0;min-width:0;margin-left:0;margin-right:0}input[type=datetime-local]{appearance:none;-webkit-appearance:none;min-height:48px;text-align:left}nav{margin-top:8px}nav button{flex:1;background:#e8f6ef;padding:5px;color:#176452}.row button{flex:1;padding:6px 2px}button[aria-pressed=true]{background:#d9f3e9;color:#005b50;box-shadow:inset 0 0 0 1.5px #268271;font-weight:bold}#custom{margin-top:10px}#custom[hidden]{display:none}.primary{display:block;width:100%;background:#096659;color:white;font-weight:600;min-height:54px;font-size:17px;margin:18px 0 8px}small,p,li{color:#526e67;font-size:14px}small{display:block;text-align:center}p{margin:10px 0 0}details{margin-top:14px;padding:15px 19px}summary{font-weight:600;list-style:none;cursor:pointer}summary::-webkit-details-marker{display:none}summary:after{content:"＋"}details[open] summary:after{content:"－"}ol{padding-left:21px;margin-bottom:0}li{margin:8px 0}li a{text-decoration:underline}footer{padding:6px 7px}#feedback{color:#96501c}#feedback:empty{display:none}
+</style>
+<main>
+<header><img src="192.png" alt=""><h1>到点提醒</h1><a id="manage">我的提醒 ›</a></header>
+<form id="form">
+<label for="note">提醒我做什么？</label>
+<textarea id="note" placeholder="写下备注，例如给客户回电话" rows="3" required maxlength="300"></textarea>
+<label for="start">首次提醒</label>
+<input type="datetime-local" id="start" required>
+<nav aria-label="快捷时间"><button type="button" data-add="10">10 分钟后</button><button type="button" data-add="60">1 小时后</button><button type="button" data-add="0">明早 9 点</button></nav>
+<fieldset><legend>未完成时，每隔多久提醒？</legend>
+<div class="row" id="options">
+<button type="button" aria-pressed="false">5 分钟</button><button type="button" aria-pressed="false">10 分钟</button><button type="button" aria-pressed="true">20 分钟</button><button type="button" aria-pressed="false">30 分钟</button><button type="button" aria-pressed="false">自定义</button>
+</div>
+<div id="custom" hidden><input id="minutes" type="number" min="1" max="525600" step="1" inputmode="numeric" aria-label="自定义间隔分钟数" placeholder="输入分钟数" disabled required></div>
+</fieldset>
+<button class="primary">打开 Scriptable 确认保存</button>
+<small>长按通知点「完成」停止，划掉仍会再提醒。</small>
+<p role="status" id="feedback"></p>
+</form>
+<details id="help" open><summary>首次使用 · 安装提醒助手</summary>
+<ol><li>用 Safari 打开本页，点分享 → 添加到主屏幕。</li>
+<li>安装 <a href="https://apps.apple.com/cn/app/scriptable/id1405459188">Scriptable</a>，再<a download href="到点提醒.scriptable">下载到点提醒脚本</a>。在“文件”里打开下载项，用 Scriptable 导入，名称保留为「到点提醒」。旧版请替换。</li>
+<li>若无法导入，<button type="button" id="copy">复制脚本</button>，在 Scriptable 点 ＋，粘贴并命名为「到点提醒」。</li>
+<li>点上方「我的提醒」选择锁屏测试，允许通知和声音。建议添加 Scriptable 桌面小组件，长按编辑并选择「到点提醒」以补排通知。</li></ol></details>
+<footer><p>备注只传给本机 Scriptable。以助手显示的保存结果和已排时间为准，系统可能推迟小组件刷新，请在排期结束前打开「我的提醒」补排。</p></footer>
+</main>
+<script>
+const $=id=>document.getElementById(id), base='scriptable:///run?scriptName='+encodeURIComponent('到点提醒')
+$('manage').href=base
+const local=d=>new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,16)
+function quick(n){
+ const d=new Date()
+ if(n) d.setMinutes(d.getMinutes()+n)
+ else {d.setDate(d.getDate()+1);d.setHours(9,0,0,0)}
+ $('start').value=local(d)
+}
+quick(10)
+document.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>quick(+b.dataset.add))
+let gap=20
+for(const b of $('options').children)b.onclick=()=>{
+ for(const x of $('options').children)x.setAttribute('aria-pressed',String(x===b))
+ gap=parseInt(b.textContent)||0
+ $('custom').hidden=$('minutes').disabled=!!gap
+ if(!gap)$('minutes').focus()
+}
+$('form').onsubmit=e=>{
+ e.preventDefault()
+ const note=$('note').value.trim(), start=Date.parse($('start').value), interval=gap||Number($('minutes').value)
+ if(!note||!(start>Date.now()))return $('feedback').textContent='请填写备注并选择未来的时间。'
+ $('feedback').textContent='请在 Scriptable 中点「确认保存」。如果没有跳转，请按下方说明安装助手。'
+ location.href=base+'&mode=create&note='+encodeURIComponent(note)+'&start='+start+'&interval='+interval
+}
+$('copy').onclick=async()=>{
+ try{
+ const result=fetch('到点提醒.scriptable').then(r=>r.json()).then(x=>new Blob([x.script],{type:'text/plain'}))
+ await navigator.clipboard.write([new ClipboardItem({'text/plain':result})])
+ $('copy').textContent='已复制'
+ }catch{$('copy').textContent='复制失败，请下载脚本'}
+}
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js')
+</script>
+</html>
