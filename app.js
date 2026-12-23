@@ -1,13 +1,12 @@
 // 所有账单都保存在当前浏览器，不会上传到服务器。
 const STORAGE_KEY = "xiaozhangben.transactions.v1";
 const CATEGORIES = {
-  expense: ["餐饮", "交通", "购物", "工作", "居住", "娱乐", "其他"],
+  expense: ["餐饮", "工作", "生活", "娱乐", "其他"],
   income: ["工资", "奖金", "兼职", "理财", "其他"],
 };
 // 分类颜色跟随名称，即使不同月份的消费排名改变也能对照。
 const CATEGORY_COLORS = {
-  餐饮: "#f37c63", 交通: "#4897dd", 购物: "#edb23d", 工作: "#8661d6",
-  居住: "#27a88f", 娱乐: "#db639f", 其他: "#627492",
+  餐饮: "#f37c63", 工作: "#8661d6", 生活: "#27a88f", 娱乐: "#db639f", 其他: "#627492",
 };
 const MONTH_COLORS = [
   "#8661d6", "#27a88f", "#f37c63", "#4897dd", "#edb23d", "#db639f",
@@ -71,6 +70,11 @@ function formatMoney(cents) {
   return `¥${(cents / 100).toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
+// 旧账保留原始分类用于显示和去重，查询和统计时统一归入生活。
+function categoryGroup({ type, category }) {
+  return type === "expense" && ["交通", "购物", "居住"].includes(category) ? "生活" : category;
+}
+
 // 解析从账单列表复制出的文字；不带年份的近期记录按当前年（跨年时按上一年）处理。
 function parseImportedTransactions(text, now = new Date()) {
   const lines = text.split(/\r?\n/).map((line) => line.trim()).filter((line) => line && line !== "×");
@@ -89,7 +93,7 @@ function parseImportedTransactions(text, now = new Date()) {
     const day = Number(dayText);
     const hour = Number(hourText);
     const minute = Number(minuteText);
-    if (!amountCents || !CATEGORIES[type].includes(category) || month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59) return;
+    if (!amountCents || !CATEGORIES[type].includes(categoryGroup({ type, category })) || month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59) return;
 
     const createdAt = new Date(now.getFullYear(), month - 1, day, hour, minute);
     if (createdAt.getMonth() !== month - 1 || createdAt.getDate() !== day) return;
@@ -178,11 +182,12 @@ function monthComparison(items, month, today = new Date()) {
   items.forEach((item) => {
     const date = new Date(item.createdAt);
     if (item.type !== "expense" || date.getDate() > cutoff) return;
+    const group = categoryGroup(item);
     if (date.getFullYear() === year && date.getMonth() === index) {
-      current.set(item.category, (current.get(item.category) || 0) + item.amountCents);
+      current.set(group, (current.get(group) || 0) + item.amountCents);
       records.push(item);
     } else if (date.getFullYear() === previous.getFullYear() && date.getMonth() === previous.getMonth()) {
-      baseline.set(item.category, (baseline.get(item.category) || 0) + item.amountCents);
+      baseline.set(group, (baseline.get(group) || 0) + item.amountCents);
       previousTotal += item.amountCents;
       previousRecords.push(item);
     }
@@ -207,7 +212,8 @@ function appendBillLines(container, bills) {
     line.className = "chart-bill";
     const when = new Date(bill.createdAt).toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
     const note = document.createElement("span");
-    note.textContent = `${when} · ${bill.note || "无备注"}`;
+    const original = categoryGroup(bill) === bill.category ? "" : bill.category;
+    note.textContent = [when, original, bill.note || "无备注"].filter(Boolean).join(" · ");
     const amount = document.createElement("strong");
     amount.textContent = formatMoney(bill.amountCents);
     line.append(note, amount);
@@ -252,7 +258,8 @@ function filterTransactions(items, query, dateKey) {
   const keyword = query.trim().toLocaleLowerCase("zh-CN");
   return items
     .filter((item) => {
-      if (keyword) return `${item.note || ""} ${item.category || ""}`.toLocaleLowerCase("zh-CN").includes(keyword);
+      if (keyword) return `${item.note || ""} ${item.category || ""}`.toLocaleLowerCase("zh-CN").includes(keyword)
+        || categoryGroup(item)?.includes(keyword);
       return !dateKey || localDateKey(new Date(item.createdAt)) === dateKey;
     })
     .sort((left, right) => new Date(right.createdAt) - new Date(left.createdAt));
@@ -480,7 +487,7 @@ function renderSpendingChart() {
       legend.append(item);
     } else {
       const details = document.createElement("details");
-      const bills = comparison.records.filter((bill) => bill.category === name);
+      const bills = comparison.records.filter((bill) => categoryGroup(bill) === name);
       const reference = document.createElement("small");
       const previous = comparison.baseline.get(name) || 0;
       reference.textContent = comparison.previousTotal
@@ -502,7 +509,7 @@ function renderSpendingChart() {
           const history = document.createElement("details");
           history.className = "prior-bills";
           const historyTitle = document.createElement("summary");
-          const priorBills = comparison.previousRecords.filter((bill) => bill.category === name);
+          const priorBills = comparison.previousRecords.filter((bill) => categoryGroup(bill) === name);
           historyTitle.textContent = `查看上期 ${priorBills.length} 笔 · ${formatMoney(previous)}`;
           history.append(historyTitle);
           history.addEventListener("toggle", () => appendBillLines(history, priorBills), { once: true });
@@ -781,8 +788,9 @@ function registerWebMCP() {
     annotations: { readOnlyHint: false, untrustedContentHint: false },
     execute(input) {
       const amountCents = parseAmount(String(input.amount));
-      if (!amountCents || !CATEGORIES[input.type]?.includes(input.category)) throw new Error("账单内容不正确");
-      const item = addTransaction({ ...input, amountCents });
+      const category = categoryGroup(input);
+      if (!amountCents || !CATEGORIES[input.type]?.includes(category)) throw new Error("账单内容不正确");
+      const item = addTransaction({ ...input, category, amountCents });
       if (!item) throw new Error("账单保存失败");
       return { id: item.id, saved: true };
     },
@@ -806,7 +814,7 @@ const compareCheck = monthComparison([...chartCheck,
   { type: "expense", category: "居住", amountCents: 99, createdAt: new Date(2026, 7, 14) },
   { type: "expense", category: "居住", amountCents: 100, createdAt: new Date(2026, 7, 15) },
 ], new Date(2026, 8, 1), new Date(2026, 8, 14));
-console.assert(compareCheck.entries[0][1] === 300 && compareCheck.records.length === 2 && compareCheck.previousTotal === 99 && compareCheck.entries.some(([name, cents]) => name === "居住" && cents === 0), "同期分类对比自检失败");
+console.assert(compareCheck.entries[0][1] === 300 && compareCheck.records.length === 2 && compareCheck.previousTotal === 99 && compareCheck.entries.some(([name, cents]) => name === "生活" && cents === 0), "同期分类对比自检失败");
 console.assert(dailyExpenseTotals(chartCheck, new Date(2026, 8, 1)).get(14) === 500, "月历每日支出自检失败");
 const annualCheck = monthlyExpenses([...chartCheck,
   { type: "income", amountCents: 1000, createdAt: new Date(2026, 8, 1) },
@@ -835,4 +843,4 @@ showPage();
 registerWebMCP();
 
 // 注册离线缓存；安装到主屏幕后没有网络也能打开。
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js?v=11");
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js?v=12");

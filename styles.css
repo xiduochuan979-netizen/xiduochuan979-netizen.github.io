@@ -246,9 +246,8 @@ html:has(#day-sheet[open]) { overflow: hidden; }
 .field-error:empty { display: none; }
 
 .category-field { min-width: 0; margin: .7rem 0; padding: 0; border: 0; }
-.category-grid { display: flex; flex-wrap: wrap; gap: .42rem; }
-.category-option { flex: 1 0 21%; cursor: pointer; }
-.category-grid:has(:nth-child(5):last-child) .category-option { flex-basis: 16%; }
+.category-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .42rem; }
+.category-option { cursor: pointer; }
 .category-option input { position: absolute; opacity: 0; pointer-events: none; }
 .category-option span {
   display: block;
