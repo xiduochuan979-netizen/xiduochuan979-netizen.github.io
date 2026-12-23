@@ -32,7 +32,10 @@ const clearDateFilter = document.querySelector("#clear-date-filter");
 const yearView = document.querySelector("#year-view");
 const entryPage = document.querySelector("#entry-page");
 const statsPage = document.querySelector("#stats-page");
+const pages = document.querySelector(".pages");
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+const moneyFormat = new Intl.NumberFormat("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const billTimeFormat = new Intl.DateTimeFormat("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
 let transactions = loadTransactions();
 const now = new Date();
 let calendarMonth = new Date(now.getFullYear(), now.getMonth(), 1);
@@ -69,7 +72,7 @@ function parseAmount(value) {
 }
 
 function formatMoney(cents) {
-  return `¥${(cents / 100).toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return `¥${moneyFormat.format(cents / 100)}`;
 }
 
 // 旧账保留原始分类用于显示和去重，查询和统计时统一归入生活。
@@ -158,11 +161,19 @@ function todayExpense(items, now = new Date()) {
 
 // 汇总最近七个自然日，条形图始终从六天前画到今天。
 function dailyExpenses(items, now = new Date()) {
-  return Array.from({ length: 7 }, (_, index) => {
+  const days = Array.from({ length: 7 }, (_, index) => {
     const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6 + index);
-    const amountCents = items.reduce((total, item) => item.type === "expense" && isSameDay(new Date(item.createdAt), date) ? total + item.amountCents : total, 0);
-    return { date, amountCents };
+    return { date, amountCents: 0 };
   });
+  const byDay = new Map(days.map((day) => [localDateKey(day.date), day]));
+  for (const item of items) {
+    if (item.type !== "expense") continue;
+    const date = new Date(item.createdAt);
+    if (date < days[0].date) continue;
+    const day = byDay.get(localDateKey(date));
+    if (day) day.amountCents += item.amountCents;
+  }
+  return days;
 }
 
 // 本月和上月按相同天数比较，已经结束的月份按整月比较。
@@ -212,7 +223,7 @@ function appendBillLines(container, bills) {
   for (const bill of bills) {
     const line = document.createElement("p");
     line.className = "chart-bill";
-    const when = new Date(bill.createdAt).toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+    const when = billTimeFormat.format(new Date(bill.createdAt));
     const note = document.createElement("span");
     const original = categoryGroup(bill) === bill.category ? "" : bill.category;
     note.textContent = [when, original, bill.note || "无备注"].filter(Boolean).join(" · ");
@@ -357,13 +368,12 @@ function showDayExpenses(dayBills) {
 
 function changeCalendarMonth(offset) {
   calendarMonth = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + offset, 1);
+  const hadFilter = selectedDateKey || searchInput.value;
   selectedDateKey = "";
   searchInput.value = "";
   renderCalendar();
-  if (!statsPage.hidden) {
-    renderSpendingChart();
-    renderTransactions();
-  }
+  renderSpendingChart();
+  if (hadFilter) renderTransactions();
 }
 
 function selectedType() {
@@ -526,12 +536,13 @@ function renderSpendingChart() {
   pie.setAttribute("aria-label", `${period}共支出${formatMoney(total)}，各项金额与占比见图例。`);
 }
 
-function renderTransactions() {
-  list.replaceChildren();
-  const query = searchInput.value.trim();
-  const sorted = filterTransactions(transactions, query, selectedDateKey);
-
-  sorted.forEach((item) => {
+// 笔数、搜索和汇总使用全部记录，只有屏幕上的明细分批创建。
+const moreBills = document.querySelector("#more-bills");
+let matchingBills = [];
+function appendBills() {
+  const start = list.childElementCount;
+  const rows = document.createDocumentFragment();
+  for (const item of matchingBills.slice(start, start + 30)) {
     const row = document.createElement("article");
     row.className = "transaction-item";
 
@@ -544,27 +555,43 @@ function renderTransactions() {
     const title = document.createElement("strong");
     title.textContent = item.category;
     const meta = document.createElement("span");
-    const time = new Date(item.createdAt).toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+    const time = billTimeFormat.format(new Date(item.createdAt));
     meta.textContent = item.note ? `${time} · ${item.note}` : time;
     copy.append(title, meta);
 
     const amount = document.createElement("strong");
     amount.className = `transaction-amount ${item.type}`;
-    amount.textContent = `${item.type === "income" ? "+" : "−"}${formatMoney(item.amountCents)}`;
+    const money = formatMoney(item.amountCents);
+    amount.textContent = `${item.type === "income" ? "+" : "−"}${money}`;
 
     const remove = document.createElement("button");
     remove.className = "delete-button";
     remove.type = "button";
     remove.textContent = "×";
-    remove.setAttribute("aria-label", `删除${item.category}${formatMoney(item.amountCents)}`);
-    remove.addEventListener("click", () => deleteTransaction(item.id));
+    remove.setAttribute("aria-label", `删除${item.category}${money}`);
+    remove.addEventListener("click", () => deleteTransaction(item.id, row));
 
     row.append(mark, copy, amount, remove);
-    list.append(row);
-  });
+    rows.append(row);
+  }
+  list.append(rows);
+  moreBills.hidden = list.childElementCount >= matchingBills.length;
+}
 
-  document.querySelector("#record-count").textContent = `${sorted.length} 笔`;
-  emptyState.hidden = sorted.length > 0;
+moreBills.addEventListener("click", appendBills);
+new IntersectionObserver(([entry]) => {
+  if (entry.isIntersecting && !moreBills.hidden) appendBills();
+}, { root: statsPage, rootMargin: "0px 0px 500px" }).observe(moreBills);
+
+function renderTransactions(removedRow) {
+  const query = searchInput.value.trim();
+  matchingBills = filterTransactions(transactions, query, selectedDateKey);
+  // 删除时保留已经加载的其他行，避免长列表回跳。
+  if (removedRow) removedRow.remove();
+  else list.replaceChildren();
+  if (!list.childElementCount) appendBills();
+  document.querySelector("#record-count").textContent = `${matchingBills.length} 笔`;
+  emptyState.hidden = matchingBills.length > 0;
   emptyState.textContent = transactions.length === 0
     ? "还没有账单，先记下第一笔吧。"
     : query
@@ -578,69 +605,59 @@ function renderTransactions() {
       ? "只显示所选日期的账单"
       : "";
   clearDateFilter.hidden = !selectedDateKey;
-  return sorted;
 }
 
-function renderStats() {
-  renderDailyChart();
-  renderSpendingChart();
-  renderTransactions();
-}
-
-function render() {
+// 数据变化时更新两页，翻页时复用已经排版的图表和列表。
+function render(removedRow) {
   renderSummary();
   renderCalendar();
-  if (!statsPage.hidden) renderStats();
+  renderDailyChart();
+  renderSpendingChart();
+  renderTransactions(removedRow);
 }
 
-// 两页共用同一份账单。首页先画月历，打开统计时才生成图表和完整账单。
+// 顶部按钮、手势和浏览器前进后退共用同一个切页入口。
 function showPage(event) {
   const stats = location.hash === "#stats" || location.hash === "#spending";
-  const switching = stats !== entryPage.hidden;
-  entryPage.hidden = stats;
-  statsPage.hidden = !stats;
+  if (event) pages.classList.add("ready");
+  pages.classList.toggle("show-stats", stats);
+  entryPage.inert = stats;
+  statsPage.inert = !stats;
+  resetSwipe();
   for (const link of document.querySelectorAll(".topbar nav a")) {
     if (link.hash === (stats ? "#stats" : "#home")) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
-  if (stats) renderStats();
-  // 兼容以前发出的饼图链接。
-  if (location.hash === "#spending") document.querySelector("#spending").scrollIntoView();
-  else window.scrollTo(0, 0);
-  if (event && switching && !reducedMotion.matches) {
-    const page = stats ? statsPage : entryPage;
-    page.animate([
-      { transform: `translateX(${stats ? 22 : -22}%)`, opacity: .55 },
-      { transform: "translateX(0)", opacity: 1 },
-    ], { duration: 220, easing: "ease-out" });
-  }
+  const activePage = stats ? statsPage : entryPage;
+  activePage.scrollTop = location.hash === "#spending" ? document.querySelector("#spending").offsetTop : 0;
 }
 
 // 从内容区开始的单指横滑才翻页，两侧边缘留给 iPhone 的系统手势。
 let swipe = null;
-const shell = document.querySelector(".app-shell");
 // Safari 的双指手势会和翻页竞争，打断手势时也要清除页面的横向位移。
 document.addEventListener("gesturestart", (event) => {
   resetSwipe();
   event.preventDefault();
 }, { passive: false });
 window.addEventListener("pagehide", resetSwipe);
-shell.addEventListener("touchstart", (event) => {
+pages.addEventListener("touchstart", (event) => {
   resetSwipe();
   if (event.touches.length !== 1 || daySheet.open) return;
   if (event.target.closest("input, textarea, .amount-input, .note-field, nav")) return;
   const { clientX: x, clientY: y } = event.touches[0];
   if (x < 24 || x > window.innerWidth - 24) return;
-  swipe = { x, y, page: entryPage.hidden ? statsPage : entryPage };
+  swipe = { x, y, stats: entryPage.inert, width: pages.clientWidth, frame: 0 };
 }, { passive: true });
 
 function resetSwipe() {
   if (!swipe) return;
-  swipe.page.style.transform = "";
+  cancelAnimationFrame(swipe.frame);
+  pages.classList.remove("dragging");
+  pages.style.transform = "";
   swipe = null;
 }
 
-shell.addEventListener("touchmove", (event) => {
+pages.addEventListener("touchmove", (event) => {
   if (!swipe) return;
   if (event.touches.length !== 1) return resetSwipe();
   const dx = event.touches[0].clientX - swipe.x;
@@ -650,27 +667,31 @@ shell.addEventListener("touchmove", (event) => {
     if (Math.max(Math.abs(dx), Math.abs(dy)) < 10) return;
     if (Math.abs(dx) < Math.abs(dy) * 1.6) return resetSwipe();
     swipe.horizontal = true;
+    (swipe.stats ? entryPage : statsPage).scrollTop = 0;
+    if (!reducedMotion.matches) pages.classList.add("ready", "dragging");
   }
   if (reducedMotion.matches) return;
-  const towardNext = swipe.page === entryPage ? dx < 0 : dx > 0;
-  swipe.page.style.transform = towardNext ? `translateX(${dx * .3}px)` : "";
+  swipe.offset = Math.max(-swipe.width, Math.min(0, dx - (swipe.stats ? swipe.width : 0)));
+  if (!swipe.frame) {
+    swipe.frame = requestAnimationFrame(() => {
+      pages.style.transform = `translate3d(${swipe.offset}px, 0, 0)`;
+      swipe.frame = 0;
+    });
+  }
 }, { passive: true });
 
-shell.addEventListener("touchcancel", resetSwipe);
-shell.addEventListener("touchend", (event) => {
+pages.addEventListener("touchcancel", resetSwipe);
+pages.addEventListener("touchend", (event) => {
   if (!swipe) return;
-  const { page, x, y } = swipe;
+  const { stats, x, y } = swipe;
   const dx = event.changedTouches[0].clientX - x;
   const dy = event.changedTouches[0].clientY - y;
-  const offset = page.style.transform;
-  resetSwipe();
-  if (page.hidden || daySheet.open) return;
-  const distance = page === entryPage ? -dx : dx;
-  if (distance >= 55 && distance > Math.abs(dy) * 1.6) {
+  const distance = stats ? dx : -dx;
+  if (!daySheet.open && distance >= 55 && distance > Math.abs(dy) * 1.6) {
     if (event.cancelable) event.preventDefault();
-    location.hash = page === entryPage ? "#stats" : "#home";
-  } else if (offset) {
-    page.animate([{ transform: offset }, { transform: "none" }], { duration: 140, easing: "ease-out" });
+    location.hash = stats ? "#home" : "#stats";
+  } else {
+    resetSwipe();
   }
 });
 
@@ -694,13 +715,16 @@ function addTransaction({ type, amountCents, category, note = "" }) {
   return item;
 }
 
-function deleteTransaction(id) {
+function deleteTransaction(id, row) {
   const item = transactions.find((transaction) => transaction.id === id);
   if (!item || !confirm(`删除这笔${item.type === "income" ? "收入" : "支出"}吗？`)) return;
   const previous = transactions;
   transactions = transactions.filter((transaction) => transaction.id !== id);
-  if (!saveTransactions()) transactions = previous;
-  render();
+  if (!saveTransactions()) {
+    transactions = previous;
+    return;
+  }
+  render(row);
 }
 
 form.addEventListener("change", (event) => {
@@ -714,7 +738,7 @@ window.visualViewport?.addEventListener("resize", () => {
   const viewport = window.visualViewport;
   const covered = form.getBoundingClientRect().bottom + 10 - viewport.offsetTop - viewport.height;
   const available = field.getBoundingClientRect().top - document.querySelector(".topbar").getBoundingClientRect().bottom - 8;
-  if (covered > 0 && available > 0) window.scrollBy(0, Math.min(covered, available));
+  if (covered > 0 && available > 0) entryPage.scrollTop += Math.min(covered, available);
 });
 
 form.addEventListener("submit", (event) => {
@@ -737,7 +761,7 @@ form.addEventListener("submit", (event) => {
   amountInput.value = "";
   noteInput.value = "";
   document.activeElement?.blur();
-  window.scrollTo(0, 0);
+  entryPage.scrollTop = 0;
   const saveButton = form.querySelector(".save-button");
   saveButton.textContent = "已记下 ✓";
   clearTimeout(saveMessageTimer);
@@ -762,13 +786,13 @@ monthCalendar.addEventListener("click", (event) => {
   selectedDateKey = button.dataset.date;
   searchInput.value = "";
   renderCalendar();
-  const dayBills = filterTransactions(transactions, "", selectedDateKey);
-  showDayExpenses(dayBills);
+  renderTransactions();
+  showDayExpenses(matchingBills);
 });
 daySheet.addEventListener("click", (event) => {
   if (event.target === daySheet) daySheet.close();
 });
-searchInput.addEventListener("input", renderTransactions);
+searchInput.addEventListener("input", () => renderTransactions());
 clearDateFilter.addEventListener("click", () => {
   selectedDateKey = "";
   renderCalendar();
@@ -843,7 +867,7 @@ let saveMessageTimer;
 history.scrollRestoration = "manual";
 window.addEventListener("hashchange", showPage);
 document.querySelector(".topbar nav").addEventListener("click", (event) => {
-  if (event.target.closest("a[aria-current]")) window.scrollTo(0, 0);
+  if (event.target.closest("a[aria-current]")) (entryPage.inert ? statsPage : entryPage).scrollTop = 0;
 });
 renderCategories();
 render();

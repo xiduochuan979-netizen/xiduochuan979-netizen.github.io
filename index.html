@@ -11,7 +11,7 @@
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%235e359f'/%3E%3Cpath d='M18 17h28v30H18z' fill='%23fff'/%3E%3Cpath d='M24 26h16M24 33h16M24 40h10' stroke='%23a87cf2' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E" />
-    <link rel="stylesheet" href="./styles.css?v=13" />
+    <link rel="stylesheet" href="./styles.css?v=14" />
     <title>小账本</title>
   </head>
   <body>
@@ -31,6 +31,7 @@
       </header>
       <button id="update-app" type="button" hidden>新版已就绪，点此更新</button>
 
+      <div class="pages">
       <div id="entry-page">
         <section class="summary" aria-label="重点开销">
           <div class="spend-stat today-stat">
@@ -91,7 +92,7 @@
 
       </div>
 
-      <div id="stats-page" hidden>
+      <div id="stats-page" inert>
         <section class="summary" aria-label="本月收支">
           <div class="spend-stat">
             <span>本月收入</span>
@@ -158,9 +159,11 @@
             </div>
           </details>
           <div id="transaction-list" class="transaction-list"></div>
+          <button type="button" id="more-bills" hidden>加载更多账单</button>
           <p id="empty-state" class="empty-state">还没有账单，先记下第一笔吧。</p>
         </section>
         <p class="local-badge">账单仅保存在本机</p>
+      </div>
       </div>
     </main>
 
@@ -175,6 +178,6 @@
       </div>
     </dialog>
 
-    <script src="./app.js?v=13" defer></script>
+    <script src="./app.js?v=14" defer></script>
   </body>
 </html>

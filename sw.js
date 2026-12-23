@@ -1,5 +1,5 @@
 // 缓存应用外壳，让主屏幕版本在断网时也能启动。
-const VERSION = "13";
+const VERSION = "14";
 const CACHE_NAME = `xiaozhangben-v${VERSION}`;
 const APP_FILES = ["./", "./index.html", `./styles.css?v=${VERSION}`, `./app.js?v=${VERSION}`, "./manifest.webmanifest", "./icon.svg", "./icon-192.png", "./icon-512.png", "./apple-touch-icon.png"];
 
