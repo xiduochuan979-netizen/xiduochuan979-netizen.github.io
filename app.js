@@ -17,6 +17,7 @@ const importText = document.querySelector("#import-text");
 const importButton = document.querySelector("#import-button");
 const importStatus = document.querySelector("#import-status");
 const monthCalendar = document.querySelector("#month-calendar");
+const daySheet = document.querySelector("#day-sheet");
 const searchInput = document.querySelector("#transaction-search");
 const clearDateFilter = document.querySelector("#clear-date-filter");
 const yearView = document.querySelector("#year-view");
@@ -273,6 +274,7 @@ function renderCalendar() {
     button.className = "month-day";
     button.type = "button";
     button.dataset.date = key;
+    button.setAttribute("aria-haspopup", "dialog");
     button.setAttribute("aria-label", `${month + 1}月${day}日支出${formatMoney(amountCents)}`);
     button.setAttribute("aria-pressed", String(selectedDateKey === key));
     if (isSameDay(date, today)) {
@@ -294,11 +296,43 @@ function renderCalendar() {
   if (selectedDateKey) {
     const [, selectedMonth, selectedDay] = selectedDateKey.split("-").map(Number);
     const amountCents = totals.get(selectedDay) || 0;
-    hint.textContent = `${selectedMonth}月${selectedDay}日支出 ${formatMoney(amountCents)} · 已筛选当天账单`;
+    hint.textContent = `${selectedMonth}月${selectedDay}日支出 ${formatMoney(amountCents)} · 再点可查看明细`;
   } else {
-    hint.textContent = "点日期查看当天账单；每天金额为支出。";
+    hint.textContent = "点日期查看当天消费明细";
   }
   clearDateFilter.hidden = !selectedDateKey;
+}
+
+// 使用日期筛选后的本地账单，收入仍在完整列表中显示。
+function showDayExpenses(dayBills) {
+  const [year, month, day] = selectedDateKey.split("-").map(Number);
+  const expenses = dayBills.filter((item) => item.type === "expense");
+  const total = expenses.reduce((sum, item) => sum + item.amountCents, 0);
+  document.querySelector("#day-title").textContent = `${year}年${month}月${day}日`;
+  document.querySelector("#day-count").textContent = `当天支出 · ${expenses.length} 笔`;
+  document.querySelector("#day-total").textContent = formatMoney(total);
+  const items = document.querySelector("#day-items");
+  items.replaceChildren();
+  if (!expenses.length) items.textContent = "这一天没有支出记录";
+  for (const item of expenses) {
+    const row = document.createElement("article");
+    row.className = "transaction-item";
+    const copy = document.createElement("div");
+    copy.className = "transaction-copy";
+    const title = document.createElement("strong");
+    title.textContent = item.note || item.category;
+    const meta = document.createElement("span");
+    const time = new Date(item.createdAt).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" });
+    meta.textContent = item.note ? `${time} · ${item.category}` : time;
+    const amount = document.createElement("strong");
+    amount.className = "transaction-amount expense";
+    amount.textContent = formatMoney(item.amountCents);
+    copy.append(title, meta);
+    row.append(copy, amount);
+    items.append(row);
+  }
+  daySheet.showModal();
+  items.scrollTop = 0;
 }
 
 function changeCalendarMonth(offset) {
@@ -517,6 +551,7 @@ function renderTransactions() {
       ? "只显示所选日期的账单"
       : "";
   clearDateFilter.hidden = !selectedDateKey;
+  return sorted;
 }
 
 function render() {
@@ -595,10 +630,14 @@ document.querySelector("#chart-next").addEventListener("click", () => changeCale
 monthCalendar.addEventListener("click", (event) => {
   const button = event.target.closest("button[data-date]");
   if (!button) return;
-  selectedDateKey = selectedDateKey === button.dataset.date ? "" : button.dataset.date;
+  selectedDateKey = button.dataset.date;
   searchInput.value = "";
   renderCalendar();
-  renderTransactions();
+  const dayBills = renderTransactions();
+  showDayExpenses(dayBills);
+});
+daySheet.addEventListener("click", (event) => {
+  if (event.target === daySheet) daySheet.close();
 });
 searchInput.addEventListener("input", renderTransactions);
 clearDateFilter.addEventListener("click", () => {
@@ -675,4 +714,4 @@ render();
 registerWebMCP();
 
 // 注册离线缓存；安装到主屏幕后没有网络也能打开。
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js?v=8");
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js?v=9");

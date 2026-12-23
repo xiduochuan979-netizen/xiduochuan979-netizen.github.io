@@ -11,7 +11,7 @@
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%235e359f'/%3E%3Cpath d='M18 17h28v30H18z' fill='%23fff'/%3E%3Cpath d='M24 26h16M24 33h16M24 40h10' stroke='%23a87cf2' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E" />
-    <link rel="stylesheet" href="./styles.css?v=8" />
+    <link rel="stylesheet" href="./styles.css?v=9" />
     <title>小账本</title>
   </head>
   <body>
@@ -153,6 +153,17 @@
       </section>
     </main>
 
-    <script src="./app.js?v=8" defer></script>
+    <dialog id="day-sheet" aria-labelledby="day-title" aria-describedby="day-summary">
+      <div class="day-panel">
+        <div class="section-heading">
+          <h2 id="day-title"></h2>
+          <form method="dialog"><button class="day-close" autofocus>关闭</button></form>
+        </div>
+        <p id="day-summary"><span id="day-count"></span><strong id="day-total"></strong></p>
+        <div id="day-items"></div>
+      </div>
+    </dialog>
+
+    <script src="./app.js?v=9" defer></script>
   </body>
 </html>
