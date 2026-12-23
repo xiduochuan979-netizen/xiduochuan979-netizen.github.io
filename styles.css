@@ -1,6 +1,7 @@
 :root {
   /* 避免一次横滑同时触发翻页和浏览器历史导航。 */
   overscroll-behavior-x: none;
+  -webkit-text-size-adjust: 100%;
   color-scheme: light;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei", sans-serif;
   color: #302447;
@@ -17,7 +18,9 @@ body {
 }
 
 button, input { font: inherit; }
-button { touch-action: manipulation; }
+/* 纵向滚动交给浏览器，横向由翻页手势接管。 */
+html, body, #day-sheet, #day-items { touch-action: pan-y; }
+button, a, label { touch-action: manipulation; }
 
 .app-shell {
   width: min(100%, 42rem);
@@ -59,6 +62,8 @@ button { touch-action: manipulation; }
 
 h1, h2, p { margin-top: 0; }
 h1 { display: flex; align-items: center; gap: .45rem; margin-bottom: 0; font-size: 1.2rem; }
+#app-version { font-size: .7rem; color: #70588f; font-weight: 500; }
+#update-app { width: 100%; padding: .8rem; margin-bottom: .65rem; background: #6536b0; color: white; border: 0; border-radius: 1rem; }
 h2 { margin-bottom: 0; font-size: 1.1rem; letter-spacing: -.02em; }
 
 .local-badge { margin: 1rem 0 0; color: #76668a; text-align: center; font-size: .8rem; }
@@ -288,6 +293,8 @@ html:has(#day-sheet[open]) { overflow: hidden; }
 .save-button:active { transform: translateY(1px); background: #4d2787; }
 
 @media (max-width: 360px) {
+  h1 { gap: .25rem; font-size: 1.1rem; }
+  h1 img { width: 24px; height: 24px; }
   .topbar a { padding: 0 .65rem; }
   .calendar-card, .daily-card, .entry-card, .breakdown-card, .records { padding: .75rem; }
   .month-navigation { gap: .25rem; }
@@ -366,7 +373,7 @@ html:has(#day-sheet[open]) { overflow: hidden; }
   outline: 0;
   color: #302447;
   background: #fdfbff;
-  font-size: .92rem;
+  font-size: 1rem;
 }
 .record-search-row input:focus { border-color: #8252d6; box-shadow: 0 0 0 3px rgb(124 77 255 / 10%); }
 .record-search-row button { padding: .5rem .65rem; border: 0; border-radius: .65rem; color: #6f3bd1; background: #f2ebff; font-size: .78rem; }

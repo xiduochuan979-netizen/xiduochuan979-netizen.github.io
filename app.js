@@ -1,5 +1,7 @@
 // 所有账单都保存在当前浏览器，不会上传到服务器。
 const STORAGE_KEY = "xiaozhangben.transactions.v1";
+const appVersion = new URL(document.currentScript.src).searchParams.get("v");
+document.querySelector("#app-version").textContent = `v${appVersion}`;
 const CATEGORIES = {
   expense: ["餐饮", "工作", "生活", "娱乐", "其他"],
   income: ["工资", "奖金", "兼职", "理财", "其他"],
@@ -617,9 +619,15 @@ function showPage(event) {
 // 从内容区开始的单指横滑才翻页，两侧边缘留给 iPhone 的系统手势。
 let swipe = null;
 const shell = document.querySelector(".app-shell");
+// Safari 的双指手势会和翻页竞争，打断手势时也要清除页面的横向位移。
+document.addEventListener("gesturestart", (event) => {
+  resetSwipe();
+  event.preventDefault();
+}, { passive: false });
+window.addEventListener("pagehide", resetSwipe);
 shell.addEventListener("touchstart", (event) => {
   resetSwipe();
-  if (event.touches.length !== 1 || daySheet.open || window.visualViewport?.scale > 1) return;
+  if (event.touches.length !== 1 || daySheet.open) return;
   if (event.target.closest("input, textarea, .amount-input, .note-field, nav")) return;
   const { clientX: x, clientY: y } = event.touches[0];
   if (x < 24 || x > window.innerWidth - 24) return;
@@ -634,9 +642,9 @@ function resetSwipe() {
 
 shell.addEventListener("touchmove", (event) => {
   if (!swipe) return;
+  if (event.touches.length !== 1) return resetSwipe();
   const dx = event.touches[0].clientX - swipe.x;
   const dy = event.touches[0].clientY - swipe.y;
-  if (event.touches.length !== 1) return resetSwipe();
   // 起手方向决定本次手势是否翻页，纵向滚动中途偏移也不会误切页。
   if (!swipe.horizontal) {
     if (Math.max(Math.abs(dx), Math.abs(dy)) < 10) return;
@@ -842,5 +850,21 @@ render();
 showPage();
 registerWebMCP();
 
-// 注册离线缓存；安装到主屏幕后没有网络也能打开。
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js?v=12");
+// 从主屏幕恢复时检查更新，等用户确认后刷新，避免打断正在填写的账单。
+if ("serviceWorker" in navigator) {
+  const updateButton = document.querySelector("#update-app");
+  navigator.serviceWorker.addEventListener("message", (event) => {
+    if (event.data?.type === "ledger-version" && event.data.version !== appVersion) {
+      updateButton.hidden = false;
+    }
+  });
+  updateButton.addEventListener("click", () => {
+    if ((amountInput.value || noteInput.value || importText.value) && !confirm("更新会清空尚未提交的内容，继续吗？")) return;
+    location.reload();
+  });
+  navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).then((registration) => {
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible" && navigator.onLine) registration.update().catch(() => {});
+    });
+  }).catch(() => {});
+}
