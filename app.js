@@ -21,6 +21,8 @@ const daySheet = document.querySelector("#day-sheet");
 const searchInput = document.querySelector("#transaction-search");
 const clearDateFilter = document.querySelector("#clear-date-filter");
 const yearView = document.querySelector("#year-view");
+const entryPage = document.querySelector("#entry-page");
+const statsPage = document.querySelector("#stats-page");
 let transactions = loadTransactions();
 const now = new Date();
 let calendarMonth = new Date(now.getFullYear(), now.getMonth(), 1);
@@ -340,8 +342,10 @@ function changeCalendarMonth(offset) {
   selectedDateKey = "";
   searchInput.value = "";
   renderCalendar();
-  renderSpendingChart();
-  renderTransactions();
+  if (!statsPage.hidden) {
+    renderSpendingChart();
+    renderTransactions();
+  }
 }
 
 function selectedType() {
@@ -554,12 +558,31 @@ function renderTransactions() {
   return sorted;
 }
 
-function render() {
-  renderSummary();
-  renderCalendar();
+function renderStats() {
   renderDailyChart();
   renderSpendingChart();
   renderTransactions();
+}
+
+function render() {
+  renderSummary();
+  renderCalendar();
+  if (!statsPage.hidden) renderStats();
+}
+
+// 两页共用同一份账单。首页先画月历，打开统计时才生成图表和完整账单。
+function showPage() {
+  const stats = location.hash === "#stats" || location.hash === "#spending";
+  entryPage.hidden = stats;
+  statsPage.hidden = !stats;
+  for (const link of document.querySelectorAll(".topbar nav a")) {
+    if (link.hash === (stats ? "#stats" : "#home")) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  }
+  if (stats) renderStats();
+  // 兼容以前发出的饼图链接。
+  if (location.hash === "#spending") document.querySelector("#spending").scrollIntoView();
+  else window.scrollTo(0, 0);
 }
 
 function addTransaction({ type, amountCents, category, note = "" }) {
@@ -572,11 +595,12 @@ function addTransaction({ type, amountCents, category, note = "" }) {
     createdAt: new Date().toISOString(),
   };
   transactions.push(item);
-  if (!saveTransactions()) transactions.pop();
-  else {
-    selectedDateKey = "";
-    searchInput.value = "";
+  if (!saveTransactions()) {
+    transactions.pop();
+    return null;
   }
+  selectedDateKey = "";
+  searchInput.value = "";
   render();
   return item;
 }
@@ -594,6 +618,16 @@ form.addEventListener("change", (event) => {
   if (event.target.name === "type") renderCategories();
 });
 
+// 手机软键盘缩小可视区域时，只上移被遮住的部分，保持正在输入的字段可见。
+window.visualViewport?.addEventListener("resize", () => {
+  const field = document.activeElement;
+  if (field !== amountInput && field !== noteInput) return;
+  const viewport = window.visualViewport;
+  const covered = form.getBoundingClientRect().bottom + 10 - viewport.offsetTop - viewport.height;
+  const available = field.getBoundingClientRect().top - document.querySelector(".topbar").getBoundingClientRect().bottom - 8;
+  if (covered > 0 && available > 0) window.scrollBy(0, Math.min(covered, available));
+});
+
 form.addEventListener("submit", (event) => {
   event.preventDefault();
   const amountCents = parseAmount(amountInput.value);
@@ -604,15 +638,21 @@ form.addEventListener("submit", (event) => {
   }
 
   amountError.textContent = "";
-  addTransaction({
+  const saved = addTransaction({
     type: selectedType(),
     amountCents,
     category: form.elements.category.value,
     note: noteInput.value,
   });
+  if (!saved) return;
   amountInput.value = "";
   noteInput.value = "";
-  amountInput.focus();
+  document.activeElement?.blur();
+  window.scrollTo(0, 0);
+  const saveButton = form.querySelector(".save-button");
+  saveButton.textContent = "已记下 ✓";
+  clearTimeout(saveMessageTimer);
+  saveMessageTimer = setTimeout(() => { saveButton.textContent = "记下这笔"; }, 1200);
   navigator.storage?.persist?.();
 });
 
@@ -633,7 +673,7 @@ monthCalendar.addEventListener("click", (event) => {
   selectedDateKey = button.dataset.date;
   searchInput.value = "";
   renderCalendar();
-  const dayBills = renderTransactions();
+  const dayBills = filterTransactions(transactions, "", selectedDateKey);
   showDayExpenses(dayBills);
 });
 daySheet.addEventListener("click", (event) => {
@@ -669,6 +709,7 @@ function registerWebMCP() {
       const amountCents = parseAmount(String(input.amount));
       if (!amountCents || !CATEGORIES[input.type]?.includes(input.category)) throw new Error("账单内容不正确");
       const item = addTransaction({ ...input, amountCents });
+      if (!item) throw new Error("账单保存失败");
       return { id: item.id, saved: true };
     },
   });
@@ -708,10 +749,16 @@ console.assert(filterTransactions(filterCheck, "", localDateKey(new Date(2026, 8
 const importCheck = parseImportedTransactions("餐饮\n餐饮\n9/20 17:59 · 晚餐\n−¥12.34\n×\n工资\n工资\n9/20 18:00\n+¥100.00\n×", new Date(2026, 8, 20, 20));
 console.assert(importCheck.length === 2 && importCheck[0].amountCents === 1234 && importCheck[1].type === "income", "旧账单导入自检失败");
 
-document.querySelector("#month-label").textContent = new Intl.DateTimeFormat("zh-CN", { year: "numeric", month: "long" }).format(new Date());
+let saveMessageTimer;
+history.scrollRestoration = "manual";
+window.addEventListener("hashchange", showPage);
+document.querySelector(".topbar nav").addEventListener("click", (event) => {
+  if (event.target.closest("a[aria-current]")) window.scrollTo(0, 0);
+});
 renderCategories();
 render();
+showPage();
 registerWebMCP();
 
 // 注册离线缓存；安装到主屏幕后没有网络也能打开。
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js?v=9");
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js?v=10");

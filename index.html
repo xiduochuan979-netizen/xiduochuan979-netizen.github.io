@@ -11,146 +11,156 @@
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%235e359f'/%3E%3Cpath d='M18 17h28v30H18z' fill='%23fff'/%3E%3Cpath d='M24 26h16M24 33h16M24 40h10' stroke='%23a87cf2' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E" />
-    <link rel="stylesheet" href="./styles.css?v=9" />
+    <link rel="stylesheet" href="./styles.css?v=10" />
     <title>小账本</title>
   </head>
   <body>
     <main class="app-shell">
       <header class="topbar">
-        <div>
-          <p class="eyebrow" id="month-label"></p>
-          <h1>小账本</h1>
-        </div>
-        <span class="local-badge" title="账单只保存在当前设备">仅存本机</span>
+        <h1><img src="./icon.svg" width="28" height="28" alt="" />小账本</h1>
+        <nav aria-label="页面切换">
+          <a href="#home" aria-current="page" aria-controls="entry-page">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 12-12a2.83 2.83 0 0 1 4 4L8 20l-5 1zM14 6l4 4M13 21h8"/></svg>
+            记账
+          </a>
+          <a href="#stats" aria-controls="stats-page">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3a9 9 0 1 0 11 11H10zM14 2v8h8a9 9 0 0 0-8-8z"/></svg>
+            统计
+          </a>
+        </nav>
       </header>
 
-      <section class="summary" aria-label="重点开销">
-        <div class="spend-stat today-stat">
-          <span>今日开销</span>
-          <strong id="today-expense">¥0.00</strong>
-        </div>
-        <div class="spend-stat month-stat">
-          <span>本月开销</span>
-          <strong class="expense" id="month-expense">¥0.00</strong>
-        </div>
-        <div class="summary-secondary">
-          <span>本月收入 <strong class="income" id="month-income">¥0.00</strong></span>
-          <span>本月结余 <strong id="month-balance">¥0.00</strong></span>
-        </div>
-      </section>
-
-      <section class="calendar-card" aria-labelledby="calendar-title">
-        <div class="section-heading calendar-heading">
-          <h2 id="calendar-title">每日花费</h2>
-          <div class="month-navigation" aria-label="切换月份">
-            <button id="previous-month" type="button" aria-label="上个月">‹</button>
-            <strong id="calendar-month-label"></strong>
-            <button id="next-month" type="button" aria-label="下个月">›</button>
+      <div id="entry-page">
+        <section class="summary" aria-label="重点开销">
+          <div class="spend-stat today-stat">
+            <span>今日开销</span>
+            <strong id="today-expense">¥0.00</strong>
           </div>
-        </div>
-        <div class="calendar-weekdays" aria-hidden="true">
-          <span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span>
-        </div>
-        <div id="month-calendar" class="month-calendar" aria-label="每日支出"></div>
-        <p id="calendar-hint" class="calendar-hint">点日期查看当天账单；金额为当天支出。</p>
-      </section>
+          <div class="spend-stat month-stat">
+            <span>本月开销</span>
+            <strong class="expense" id="month-expense">¥0.00</strong>
+          </div>
+        </section>
 
-      <section class="daily-card" aria-labelledby="daily-title">
-        <div class="section-heading">
-          <h2 id="daily-title">近 7 日每日花费</h2>
-          <span>支出趋势</span>
-        </div>
-        <div id="daily-bars" class="daily-bars" aria-label="近七日每日支出条形图"></div>
-      </section>
-
-      <section class="entry-card" aria-labelledby="entry-title">
-        <div class="section-heading">
-          <h2 id="entry-title">记一笔</h2>
-          <span>今天</span>
-        </div>
-
-        <form id="transaction-form">
-          <fieldset class="type-switch">
-            <legend class="sr-only">收支类型</legend>
-            <label>
-              <input type="radio" name="type" value="expense" checked />
-              <span>支出</span>
+        <section class="entry-card" aria-labelledby="entry-title">
+          <form id="transaction-form">
+            <div class="section-heading">
+              <h2 id="entry-title">记一笔</h2>
+              <fieldset class="type-switch">
+                <legend class="sr-only">收支类型</legend>
+                <label><input type="radio" name="type" value="expense" checked /><span>支出</span></label>
+                <label><input type="radio" name="type" value="income" /><span>收入</span></label>
+              </fieldset>
+            </div>
+            <label class="amount-input">
+              <span class="sr-only">金额（元）</span>
+              <b aria-hidden="true">¥</b>
+              <input id="amount" name="amount" inputmode="decimal" autocomplete="off" placeholder="0.00" aria-describedby="amount-error" required />
             </label>
-            <label>
-              <input type="radio" name="type" value="income" />
-              <span>收入</span>
-            </label>
+            <p class="field-error" id="amount-error" role="alert"></p>
+            <fieldset class="category-field">
+              <legend class="sr-only">分类</legend>
+              <div class="category-grid" id="category-grid"></div>
+            </fieldset>
+            <div class="entry-actions">
+              <label class="note-field">
+                <span class="sr-only">备注（选填）</span>
+                <input id="note" name="note" maxlength="60" placeholder="备注（选填）" />
+              </label>
+              <button class="save-button" type="submit">记下这笔</button>
+            </div>
+          </form>
+        </section>
+
+        <section class="calendar-card" aria-labelledby="calendar-title">
+          <div class="section-heading calendar-heading">
+            <h2 id="calendar-title">每日花费</h2>
+            <div class="month-navigation" aria-label="切换月份">
+              <button id="previous-month" type="button" aria-label="上个月">‹</button>
+              <strong id="calendar-month-label"></strong>
+              <button id="next-month" type="button" aria-label="下个月">›</button>
+            </div>
+          </div>
+          <div class="calendar-weekdays" aria-hidden="true">
+            <span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span>
+          </div>
+          <div id="month-calendar" class="month-calendar" aria-label="每日支出"></div>
+          <p id="calendar-hint" class="calendar-hint">点日期查看当天账单；金额为当天支出。</p>
+        </section>
+
+      </div>
+
+      <div id="stats-page" hidden>
+        <section class="summary" aria-label="本月收支">
+          <div class="spend-stat">
+            <span>本月收入</span>
+            <strong class="income" id="month-income">¥0.00</strong>
+          </div>
+          <div class="spend-stat">
+            <span>本月结余</span>
+            <strong id="month-balance">¥0.00</strong>
+          </div>
+        </section>
+
+        <section class="daily-card" aria-labelledby="daily-title">
+          <div class="section-heading">
+            <h2 id="daily-title">近 7 日每日花费</h2>
+            <span>支出趋势</span>
+          </div>
+          <div id="daily-bars" class="daily-bars" aria-label="近七日每日支出条形图"></div>
+        </section>
+
+        <section class="breakdown-card" id="spending" aria-labelledby="breakdown-title">
+          <div class="section-heading">
+            <h2 id="breakdown-title">支出统计</h2>
+            <div class="month-navigation">
+              <button id="chart-prev" type="button" aria-label="上个月">‹</button>
+              <strong id="chart-period" aria-live="polite"></strong>
+              <button id="chart-next" type="button" aria-label="下个月">›</button>
+            </div>
+          </div>
+          <fieldset class="type-switch" id="chart-modes">
+            <legend class="sr-only">统计方式</legend>
+            <label><input id="category-view" type="radio" name="chart-mode" value="categories" checked /><span>单月分类</span></label>
+            <label><input id="year-view" type="radio" name="chart-mode" value="months" /><span>每月花费</span></label>
           </fieldset>
-
-          <label class="amount-field">
-            <span>金额</span>
-            <span class="amount-input"><b>¥</b><input id="amount" name="amount" inputmode="decimal" autocomplete="off" placeholder="0.00" aria-describedby="amount-error" required /></span>
-          </label>
-          <p class="field-error" id="amount-error" role="alert"></p>
-
-          <fieldset class="category-field">
-            <legend>分类</legend>
-            <div class="category-grid" id="category-grid"></div>
-          </fieldset>
-
-          <label class="note-field">
-            <span>备注 <small>选填</small></span>
-            <input id="note" name="note" maxlength="60" placeholder="例如：午餐" />
-          </label>
-
-          <button class="save-button" type="submit">记下这笔</button>
-        </form>
-      </section>
-
-      <section class="breakdown-card" id="spending" aria-labelledby="breakdown-title">
-        <div class="section-heading">
-          <h2 id="breakdown-title">支出统计</h2>
-          <div class="month-navigation">
-            <button id="chart-prev" type="button" aria-label="上个月">‹</button>
-            <strong id="chart-period" aria-live="polite"></strong>
-            <button id="chart-next" type="button" aria-label="下个月">›</button>
+          <div class="breakdown-content">
+            <div id="category-pie" class="category-pie" role="img" aria-label="支出占比">
+              <div><span id="pie-caption">当月支出</span><strong id="pie-total">¥0.00</strong></div>
+            </div>
+            <div class="chart-context">
+              <strong id="comparison-title"></strong>
+              <p id="comparison-base"></p>
+            </div>
+            <div id="category-legend" class="category-legend"></div>
           </div>
-        </div>
-        <fieldset class="type-switch" id="chart-modes">
-          <legend class="sr-only">统计方式</legend>
-          <label><input id="category-view" type="radio" name="chart-mode" value="categories" checked /><span>单月分类</span></label>
-          <label><input id="year-view" type="radio" name="chart-mode" value="months" /><span>每月花费</span></label>
-        </fieldset>
-        <div class="breakdown-content">
-          <div id="category-pie" class="category-pie" role="img" aria-label="支出占比">
-            <div><span id="pie-caption">当月支出</span><strong id="pie-total">¥0.00</strong></div>
-          </div>
-          <div class="chart-context">
-            <strong id="comparison-title"></strong>
-            <p id="comparison-base"></p>
-          </div>
-          <div id="category-legend" class="category-legend"></div>
-        </div>
-        <p id="pie-empty" class="chart-empty" hidden></p>
-      </section>
+          <p id="pie-empty" class="chart-empty" hidden></p>
+        </section>
 
-      <section class="records" aria-labelledby="records-title">
-        <div class="section-heading">
-          <h2 id="records-title">账单记录</h2>
-          <span id="record-count">0 笔</span>
-        </div>
-        <div class="record-search-row">
-          <input id="transaction-search" type="search" autocomplete="off" placeholder="搜备注或分类，例如：机油" aria-label="搜索账单备注或分类" />
-          <button id="clear-date-filter" type="button" hidden>清除日期</button>
-        </div>
-        <p id="record-filter-hint" class="record-filter-hint" aria-live="polite"></p>
-        <details class="import-panel">
-          <summary>导入旧账单</summary>
-          <div class="import-body">
-            <p id="import-help">粘贴从旧账本复制的全部文字，系统会自动识别并跳过重复账单。</p>
-            <textarea id="import-text" maxlength="100000" aria-describedby="import-help" placeholder="在这里粘贴旧账单文字"></textarea>
-            <button id="import-button" type="button">开始导入</button>
-            <p id="import-status" role="status" aria-live="polite"></p>
+        <section class="records" aria-labelledby="records-title">
+          <div class="section-heading">
+            <h2 id="records-title">账单记录</h2>
+            <span id="record-count">0 笔</span>
           </div>
-        </details>
-        <div id="transaction-list" class="transaction-list"></div>
-        <p id="empty-state" class="empty-state">还没有账单，先记下第一笔吧。</p>
-      </section>
+          <div class="record-search-row">
+            <input id="transaction-search" type="search" autocomplete="off" placeholder="搜备注或分类，例如：机油" aria-label="搜索账单备注或分类" />
+            <button id="clear-date-filter" type="button" hidden>清除日期</button>
+          </div>
+          <p id="record-filter-hint" class="record-filter-hint" aria-live="polite"></p>
+          <details class="import-panel">
+            <summary>导入旧账单</summary>
+            <div class="import-body">
+              <p id="import-help">粘贴从旧账本复制的全部文字，系统会自动识别并跳过重复账单。</p>
+              <textarea id="import-text" maxlength="100000" aria-describedby="import-help" placeholder="在这里粘贴旧账单文字"></textarea>
+              <button id="import-button" type="button">开始导入</button>
+              <p id="import-status" role="status" aria-live="polite"></p>
+            </div>
+          </details>
+          <div id="transaction-list" class="transaction-list"></div>
+          <p id="empty-state" class="empty-state">还没有账单，先记下第一笔吧。</p>
+        </section>
+        <p class="local-badge">账单仅保存在本机</p>
+      </div>
     </main>
 
     <dialog id="day-sheet" aria-labelledby="day-title" aria-describedby="day-summary">
@@ -164,6 +174,6 @@
       </div>
     </dialog>
 
-    <script src="./app.js?v=9" defer></script>
+    <script src="./app.js?v=10" defer></script>
   </body>
 </html>
