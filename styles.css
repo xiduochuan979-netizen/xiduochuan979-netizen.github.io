@@ -1,4 +1,6 @@
 :root {
+  /* 避免一次横滑同时触发翻页和浏览器历史导航。 */
+  overscroll-behavior-x: none;
   color-scheme: light;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei", sans-serif;
   color: #302447;
@@ -21,6 +23,7 @@ button { touch-action: manipulation; }
   width: min(100%, 42rem);
   margin: 0 auto;
   padding: 0 .85rem calc(1rem + env(safe-area-inset-bottom));
+  overflow-x: clip;
 }
 
 .topbar {
@@ -329,7 +332,7 @@ html:has(#day-sheet[open]) { overflow: hidden; }
 .category-details details[open] { border-color: #ae8ed9; }
 .legend-item { display: flex; align-items: center; justify-content: space-between; gap: .5rem; font-size: .8rem; }
 .legend-item span { display: flex; align-items: center; min-width: 0; color: #695a78; }
-.legend-item i { width: .55rem; height: .55rem; margin-right: .45rem; flex: 0 0 auto; border-radius: 50%; }
+.legend-item i { width: .7rem; height: .7rem; margin-right: .45rem; flex: 0 0 auto; border-radius: 50%; }
 .legend-item strong { color: #4b3a5b; }
 .legend-value { flex: 0 0 auto; text-align: right; white-space: nowrap; }
 .category-details summary.legend-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .3rem .5rem; }

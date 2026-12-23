@@ -4,7 +4,15 @@ const CATEGORIES = {
   expense: ["餐饮", "交通", "购物", "工作", "居住", "娱乐", "其他"],
   income: ["工资", "奖金", "兼职", "理财", "其他"],
 };
-const PIE_COLORS = ["#7c4dff", "#a56cf5", "#d05ee5", "#ec6ab1", "#ff8a80", "#f4b860", "#63a8ff", "#297388", "#50aa8a", "#93a934", "#b87539", "#6559a5"];
+// 分类颜色跟随名称，即使不同月份的消费排名改变也能对照。
+const CATEGORY_COLORS = {
+  餐饮: "#f37c63", 交通: "#4897dd", 购物: "#edb23d", 工作: "#8661d6",
+  居住: "#27a88f", 娱乐: "#db639f", 其他: "#627492",
+};
+const MONTH_COLORS = [
+  "#8661d6", "#27a88f", "#f37c63", "#4897dd", "#edb23d", "#db639f",
+  "#5370ad", "#8cb54b", "#ba5073", "#47bfcd", "#e18b36", "#52627c",
+];
 
 const form = document.querySelector("#transaction-form");
 const amountInput = document.querySelector("#amount");
@@ -23,6 +31,7 @@ const clearDateFilter = document.querySelector("#clear-date-filter");
 const yearView = document.querySelector("#year-view");
 const entryPage = document.querySelector("#entry-page");
 const statsPage = document.querySelector("#stats-page");
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 let transactions = loadTransactions();
 const now = new Date();
 let calendarMonth = new Date(now.getFullYear(), now.getMonth(), 1);
@@ -442,8 +451,13 @@ function renderSpendingChart() {
   entries.forEach(([name, cents], index) => {
     const fraction = total ? cents / total : 0;
     const end = start + fraction * 100;
-    const color = cents ? PIE_COLORS[index % PIE_COLORS.length] : "#ded8e7";
-    if (cents) segments.push(`${color} ${start}% ${end}%`);
+    const sliceColor = annual ? MONTH_COLORS[index] : CATEGORY_COLORS[name] || CATEGORY_COLORS.其他;
+    const color = cents ? sliceColor : "#ded8e7";
+    if (cents) {
+      // 在扇区之间留一条细白线，小额支出也保留至少九成的色块。
+      const gap = cents === total ? 0 : Math.min(.45, (end - start) / 10);
+      segments.push(`${color} ${start}% ${end - gap}%, white ${end - gap}% ${end}%`);
+    }
     start = end;
 
     const item = document.createElement(annual ? "button" : "summary");
@@ -571,8 +585,9 @@ function render() {
 }
 
 // 两页共用同一份账单。首页先画月历，打开统计时才生成图表和完整账单。
-function showPage() {
+function showPage(event) {
   const stats = location.hash === "#stats" || location.hash === "#spending";
+  const switching = stats !== entryPage.hidden;
   entryPage.hidden = stats;
   statsPage.hidden = !stats;
   for (const link of document.querySelectorAll(".topbar nav a")) {
@@ -583,7 +598,66 @@ function showPage() {
   // 兼容以前发出的饼图链接。
   if (location.hash === "#spending") document.querySelector("#spending").scrollIntoView();
   else window.scrollTo(0, 0);
+  if (event && switching && !reducedMotion.matches) {
+    const page = stats ? statsPage : entryPage;
+    page.animate([
+      { transform: `translateX(${stats ? 22 : -22}%)`, opacity: .55 },
+      { transform: "translateX(0)", opacity: 1 },
+    ], { duration: 220, easing: "ease-out" });
+  }
 }
+
+// 从内容区开始的单指横滑才翻页，两侧边缘留给 iPhone 的系统手势。
+let swipe = null;
+const shell = document.querySelector(".app-shell");
+shell.addEventListener("touchstart", (event) => {
+  resetSwipe();
+  if (event.touches.length !== 1 || daySheet.open || window.visualViewport?.scale > 1) return;
+  if (event.target.closest("input, textarea, .amount-input, .note-field, nav")) return;
+  const { clientX: x, clientY: y } = event.touches[0];
+  if (x < 24 || x > window.innerWidth - 24) return;
+  swipe = { x, y, page: entryPage.hidden ? statsPage : entryPage };
+}, { passive: true });
+
+function resetSwipe() {
+  if (!swipe) return;
+  swipe.page.style.transform = "";
+  swipe = null;
+}
+
+shell.addEventListener("touchmove", (event) => {
+  if (!swipe) return;
+  const dx = event.touches[0].clientX - swipe.x;
+  const dy = event.touches[0].clientY - swipe.y;
+  if (event.touches.length !== 1) return resetSwipe();
+  // 起手方向决定本次手势是否翻页，纵向滚动中途偏移也不会误切页。
+  if (!swipe.horizontal) {
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 10) return;
+    if (Math.abs(dx) < Math.abs(dy) * 1.6) return resetSwipe();
+    swipe.horizontal = true;
+  }
+  if (reducedMotion.matches) return;
+  const towardNext = swipe.page === entryPage ? dx < 0 : dx > 0;
+  swipe.page.style.transform = towardNext ? `translateX(${dx * .3}px)` : "";
+}, { passive: true });
+
+shell.addEventListener("touchcancel", resetSwipe);
+shell.addEventListener("touchend", (event) => {
+  if (!swipe) return;
+  const { page, x, y } = swipe;
+  const dx = event.changedTouches[0].clientX - x;
+  const dy = event.changedTouches[0].clientY - y;
+  const offset = page.style.transform;
+  resetSwipe();
+  if (page.hidden || daySheet.open) return;
+  const distance = page === entryPage ? -dx : dx;
+  if (distance >= 55 && distance > Math.abs(dy) * 1.6) {
+    if (event.cancelable) event.preventDefault();
+    location.hash = page === entryPage ? "#stats" : "#home";
+  } else if (offset) {
+    page.animate([{ transform: offset }, { transform: "none" }], { duration: 140, easing: "ease-out" });
+  }
+});
 
 function addTransaction({ type, amountCents, category, note = "" }) {
   const item = {
@@ -761,4 +835,4 @@ showPage();
 registerWebMCP();
 
 // 注册离线缓存；安装到主屏幕后没有网络也能打开。
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js?v=10");
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js?v=11");
